@@ -17,6 +17,12 @@ Everything the guest runs comes from the FD. The host emulates *hardware only*
 (memory, IN/OUT, MMIO, devices) plus the thin thunk layer — the guest builds its
 own BlockIo → DiskIo → PartitionDxe → FatPkg stack and mounts `fs0:` itself.
 
+![UEFI Shell running inside the emulator](docs/efishell.png)
+
+*`FV_RECOVERY.fd` boots straight into the real EDK II **UEFI Shell** — the `Shell.efi`
+application from the FD, on the emulated GOP text console (GraphicsConsoleDxe), with no
+host-side GUI of any kind. GOP 800×600 on the canvas, serial console below.*
+
 ## Quick start
 
 1. Build the firmware as usual:

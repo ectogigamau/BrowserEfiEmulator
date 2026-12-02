@@ -12,6 +12,12 @@
 только из FD; на стороне хоста эмулируются лишь «железо» (память, IN/OUT,
 серийный порт) и тонкий слой EMU_THUNK PPI/PROTOTOCOL.
 
+![UEFI Shell внутри эмулятора](docs/efishell.png)
+
+*`FV_RECOVERY.fd` загружается сразу в настоящий EDK II **UEFI Shell** — приложение
+`Shell.efi` из FD в эмулированном текстовом GOP-консоли (GraphicsConsoleDxe), без
+какой-либо GUI-оболочки на стороне хоста. GOP 800×600 на канвасе, ниже — serial.*
+
 ## Быстрый старт
 
 1. Собрать прошивку как обычно (`build -a X64 -t VS2019 EmulatorPkg/EmulatorPkg.dsc`).
