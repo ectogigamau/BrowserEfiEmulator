@@ -1,0 +1,136 @@
+== 1. Целочисленная АЛУ, флаги ==
+  [OK]   MOVABS + ADD r64,imm8
+  [OK]   SUB: заём/знак
+  [OK]   ADD переполнение: ZF=1 CF=1
+  [OK]   IMUL r64,r64
+  [OK]   IMUL r64,r/m64,imm8 (-5)
+  [OK]   MUL r64 -> rdx:rax
+  [OK]   DIV r64 (quot/rem)
+  [OK]   DIV r64 (100/7)
+  [OK]   CQO + IDIV (-9/2)
+  [OK]   32-битная операция обнуляет старшие 32
+  [OK]   ADD al: AF=1 PF=0 (0x10 нечётная)
+  [OK]   NEG r64
+  [OK]   NOT r64
+  [OK]   CMP rax,[rip] -> ZF=1
+  [OK]   LEA rax,[rip] -> адрес данных
+  [OK]   MOVZX r32,r8
+  [OK]   MOVZX r32,r16
+  [OK]   MOVSX r32,r16
+  [OK]   MOVSX r32,r8
+  [OK]   MOVZX r16,r8
+  [OK]   MOVSXD r64,r32 (+)
+  [OK]   MOVSXD r64,r32 (-)
+  [OK]   CBW: AL=0xef -> AX=0xffef, старшие сохранены
+  [OK]   CBW: AL=0x88 -> AX=0xff88
+  [OK]   CWDE: EAX := sext(AX), старшие 32 обнулены
+  [OK]   CWDE: AX=0x1234 -> EAX=0x00001234
+  [OK]   CDQE: мусор в старших 32 обнуляется
+  [OK]   CDQE: EAX=-5 -> RAX=-5
+  [OK]   MOV ch,ah (high-регистры)
+  [OK]   MOV r8b,imm8 (REX.B)
+  [OK]   XCHG r64,r64
+  [OK]   XADD rcx,rax
+  [OK]   CMPXCHG успех
+  [OK]   CMPXCHG неуспех (rax:=dst)
+== 7b. Новые инструкции (BSF/BSR/TZCNT/LZCNT/POPCNT, ENTER, 0F38/0F3A) ==
+  [OK]   BSF (0F BC)
+  [OK]   BSR (0F BD)
+  [OK]   BSF src=0: zf=1
+  [OK]   TZCNT
+  [OK]   TZCNT src=0: dst=64, zf=cf=1
+  [OK]   LZCNT
+  [OK]   POPCNT (F3 0F B8)
+  [OK]   LDMXCSR
+  [OK]   STMXCSR
+  [OK]   FXSAVE/FXRSTOR: xmm0 через память
+  [OK]   FXRSTOR восстанавливает MXCSR
+  [OK]   FXSAVE заголовок (FCW/MXCSR/MASK)
+  [OK]   IRETQ: rsp == сохранённому (не +8), IF восстановлен
+  [OK]   WBINVD + XGETBV
+  [OK]   ENTER 8,0
+  [OK]   MOVBE r64,m64
+  [OK]   CRC32C("123456789")
+  [OK]   PSHUFB
+  [OK]   PALIGNR imm=8
+  [OK]   PTEST zf=0 cf=1
+  [OK]   PMOVSXWD
+  [OK]   PMOVZXBW
+  [OK]   ROUNDSD -1.5 -> -2
+  [OK]   CMPXCHG16B успех
+  [OK]   CMPXCHG16B неуспех
+  [OK]   BLENDPS mask=4
+  [OK]   PEXTRD/PINSRD
+== 1c. Корректность: DIV r8 / INC-DEC OF / IN-OUT width / IF / CMPXCHG ==
+  [OK]   DIV r8: AX=AH:AL -> AL=61, AH=2, RDX целое
+  [OK]   IDIV r8: (-6)/4 -> AL=FF, AH=FE
+  [OK]   INC +MAX -> -MIN: OF=1
+  [OK]   INC -1 -> 0: OF=0, ZF=1
+  [OK]   DEC -MIN -> +MAX: OF=1
+  [OK]   DEC 0 -> -1: OF=0
+  [OK]   INC al 0x7F -> 0x80: OF=1
+  [OK]   CMP 1 - (-2^63): OF=1 CF=1 SF=1
+  [OK]   ADD +MAX + 1: OF=1 SF=1
+  [OK]   ADD -MIN + -MIN: OF=1 ZF=1
+  [OK]   TEST -24,-24: SF=1 ZF=0 PF=1
+  [OK]   OR -> старший бит: SF=1 RAX=-
+  [OK]   XOR x^x=0: ZF=1 SF=0 RAX=0
+  [OK]   SAR -2^63+... >>4: знак сохранён
+  [OK]   MOV rbp,rsp: rbp=rsp, rsp цел
+  [OK]   IN eax: хук width=4, результат 0x33445566
+  [OK]   IN al: хук width=1, AL=0x66 (маска 8 бит)
+  [OK]   OUT dx,eax: хук width=4, значение целиком
+  [OK]   Сброс: IF=1 и в flagsValue (bit 9)
+  [OK]   CLI затем STI: IF=1
+  [OK]   PUSHFQ/POPFQ восстанавливает IF=0
+  [OK]   CMPXCHG неуспех 4-5: CF=1 PF=1 SF=1 AF=1
+  [OK]   CMPXCHG успех 5-5: ZF=1 CF=0 PF=1
+== 1d. LEA: эффективный адрес mod 2^64/2^32 (обёртывание) ==
+  [OK]   lea eax,[rcx-0xe]      rcx=4
+  [OK]   lea eax,[rcx+0x10]     rcx=4
+  [OK]   lea eax,[rcx]          rcx=0x1234
+  [OK]   lea eax,[rcx-0x1]      rcx=0
+  [OK]   lea eax,[rcx-0xe]      rcx=0x100000004
+  [OK]   lea eax,[rcx-0x100]    rcx=0x1000
+  [OK]   lea eax,[rcx-0x10000]  rcx=0xffff
+  [OK]   lea eax,[rcx-0x10000]  rcx=0
+  [OK]   lea eax,[rcx+rdx*4]    rcx=1 rdx=2
+  [OK]   lea eax,[rcx+disp32]   rcx=0x10 (SIB)
+  [OK]   lea eax,[rsp-0x10]     rsp=8
+  [OK]   lea eax,[rbp-0x30]     rbp=0x20
+  [OK]   lea eax,[rcx*8-1]      rcx=0
+  [OK]   lea eax,[rcx*8-1]      rcx=1
+  [OK]   lea rax,[rcx-0xe]      rcx=4
+  [OK]   lea rax,[rcx-0x1]      rcx=0
+  [OK]   lea rax,[rcx-0x10000]  rcx=0xffff
+  [OK]   lea rax,[rcx-0x10000]  rcx=0
+  [OK]   lea rax,[rcx+rdx]      rcx=8 rdx=-1
+  [OK]   lea rax,[rcx+rdx*8-1]  rcx=0 rdx=0
+  [OK]   lea rax,[rcx-0xe]      rcx=0x100000004
+  [OK]   LEA+CMP: 0xFFFFFFF6 > 0x6FFFFFF1 (беззнак.) -> CF=0
+  [OK]   guard(PoolType=4): jbe НЕ взят (eax=0xFFFFFFF6)
+  [OK]   guard(PoolType=14): jbe взят (eax=0)
+== 1e. RETF/RETFQ/IRETQ (регрессия OVMF CpuDxe!SetCodeSelector) ==
+  [OK]   RETFQ: метка достигнута, стек сбалансирован (2 pop)
+  [OK]   RETF imm16: RIP/CS попнуты, RSP+=imm
+  [OK]   IRETQ: кадр 5 четверток (RIP/RSP/IF/ZF восстановлены)
+== 4. Строковые операции (rep movs/stos/cmps/scas/lods) ==
+  [OK]   rep movsb 4000: данные совпали
+  [OK]   rep movsb 4000: rsi/rdi += 4000, rcx=0
+  [OK]   rep movsd 100: данные совпали, rdi += 400
+  [OK]   rep movsb overlap dst=src+1: посимвольная семантика
+  [OK]   std + rep movsb: копия назад, rsi/rdi уменьшены
+  [OK]   rep stosb 60000: заполнено, rdi += 60000, rcx=0
+  [OK]   rep stosq 4: паттерн qword, rdi += 32
+  [OK]   одиночные stosb/lodsb/movsb: rcx не тронут, адреса сдвинуты
+  [OK]   repne scasb: стоп на L (idx2): rdi=+3, rcx=7, ZF=1
+  [OK]   repe scasb: стоп на X (idx3): rdi=+4, rcx=6, ZF=0
+  [OK]   repne scasb без совпадения: rcx=0, rdi=+8, ZF=0 (H vs Z)
+  [OK]   scasb cnt=7 (общий) == cnt=8 (скан): позиция Q (idx6)
+  [OK]   repe cmpsb: стоп на различии idx6: rsi/rdi=+7, rcx=3, ZF=0
+  [OK]   repne cmpsb: стоп на равенстве idx3 (D): rsi/rdi=+4, rcx=2, ZF=1
+  [OK]   rep stosb rcx=2^28: останов по MAX_REP (throw)
+== 8. Реальный код: PeiCore из FV_RECOVERY.fd ==
+  [SKIP] образ прошивки не передан
+
+Итого: 126 OK, 0 FAIL

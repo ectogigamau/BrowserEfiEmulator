@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BrowserUefiEmulator - browser emulator for EDK II firmware (EmulatorPkg, OVMF)</title>
+<style>
+  :root { --bg:#14161a; --pan:#1c1f26; --bd:#2c313b; --fg:#d7dce4; --dim:#8a93a3;
+          --ok:#4caf7d; --warn:#d9a441; --bad:#e06060; --acc:#5aa2e8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:13px/1.45 "Cascadia Mono",Consolas,monospace; display:flex; flex-direction:column; height:100vh; }
+  header { padding:8px 14px; background:var(--pan); border-bottom:1px solid var(--bd);
+           display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:14px; margin:0 10px 0 0; font-weight:600; }
+  button, label.btn { background:#262b34; color:var(--fg); border:1px solid var(--bd); border-radius:4px;
+           padding:4px 12px; cursor:pointer; font:inherit; }
+  button:hover:not(:disabled) { border-color:var(--acc); }
+  button:disabled { opacity:.45; cursor:default; }
+  #file { display:none; }
+  .stat { display:flex; gap:6px; align-items:baseline; color:var(--dim); }
+  .stat b { color:var(--fg); font-weight:600; }
+  #status { margin-left:auto; padding:2px 10px; border-radius:4px; background:#20242c; }
+  #status.ok { color:var(--ok); } #status.warn { color:var(--warn); } #status.bad { color:var(--bad); }
+  main { flex:1; display:flex; flex-direction:row; min-height:0; }
+  #goppane { flex:0 0 50%; min-width:340px; max-width:92%; display:flex; flex-direction:column;
+             overflow:hidden; border-right:1px solid var(--bd); }
+  #splitter { flex:0 0 6px; cursor:col-resize; }
+  #vsplit { flex:0 0 6px; cursor:row-resize; }
+  #splitter, #vsplit { background:var(--bd); }
+  #splitter:hover, #splitter.drag, #vsplit:hover, #vsplit.drag { background:var(--acc); }
+  #rightpane { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .tabs { display:flex; gap:2px; padding:6px 10px 0; background:var(--pan); border-bottom:1px solid var(--bd); }
+  .tab { padding:4px 14px; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0;
+         color:var(--dim); cursor:pointer; }
+  .tab.active { background:var(--bg); border-color:var(--bd); color:var(--fg); }
+  .tabpage { display:none; flex:1; overflow:auto; padding:8px 12px; min-height:0; }
+  .tabpage.active { display:block; }
+  .pane { white-space:pre-wrap; word-break:break-word; }
+  .ln { min-height:1em; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  #fvtree details { margin-left:14px; }
+  #fvtree summary { cursor:pointer; }
+  #fvtree .ffs summary { color:var(--dim); }
+  #fvtree .sec { margin-left:20px; color:var(--dim); }
+  table#regs { border-collapse:collapse; }
+  table#regs td { padding:1px 14px 1px 0; }
+  td.k { color:var(--acc); } td.v { color:var(--fg); }
+  /* местоположение + код вокруг RIP (вкладка Registers) */
+  #codeloc { display:block; padding:6px 0 4px; border-top:1px solid var(--bd); margin-top:10px; }
+  #codeview { white-space:pre; color:var(--dim); }
+  #codeview .cline { padding:0 4px; border-left:2px solid transparent; }
+  #codeview .cline.cur { background:#20262f; color:var(--fg); border-left-color:var(--warn); }
+  #hex { white-space:pre; }
+  #modslist details { margin:2px 0 2px 8px; }
+  #modslist summary { cursor:pointer; }
+  #modslist summary button { margin-left:10px; padding:1px 8px; }
+  #modslist .modbody { margin:2px 0 6px 22px; }
+  #modslist .modh { color:var(--acc); margin-top:4px; }
+  #modslist .proto { color:var(--dim); white-space:pre-wrap; word-break:break-word; }
+  #modslist .allprotos { margin-top:10px; }
+  .modbar { margin-bottom:6px; }
+  #diskdrop { border:1px dashed var(--bd); border-radius:6px; padding:14px; margin:6px 0 10px;
+              text-align:center; color:var(--dim); }
+  #diskdrop.hot { border-color:var(--acc); color:var(--fg); background:#181d26; }
+  #diskfile, #diskimg { display:none; }
+  #diskdrop .btn { margin:0 3px; }
+  #diskdrop label { margin-left:10px; }
+  #disklist table { border-collapse:collapse; width:100%; }
+  #disklist th, #disklist td { text-align:left; padding:2px 14px 2px 0; border-bottom:1px solid var(--bd); }
+  #disklist th { color:var(--dim); font-weight:600; }
+  #disklist td button { padding:1px 8px; }
+  #screenwrap { flex:1 1 50%; overflow:auto; display:flex; flex-direction:column; align-items:center;
+                justify-content:flex-start; gap:6px; padding:8px 10px; min-height:60px; }
+  #serialwrap { flex:1 1 50%; min-height:120px; display:flex; flex-direction:column; padding:8px 10px; overflow:hidden; }
+  #serialwrap h2 { margin:0 0 4px; font-size:12px; color:var(--dim); font-weight:600; }
+  #serial { flex:1 1 auto; overflow-y:auto; }
+  /* ANSI-терминал (консоль OVMF): экранная сетка вместо линейного лога */
+  #serial.term { background:#000; color:#aaaaaa; white-space:normal; outline:none;
+                 cursor:text; padding:2px 8px; }
+  #serial.term:focus { box-shadow:inset 0 0 0 1px var(--acc); }
+  .trow, .tsb { white-space:pre; min-height:1.45em; }
+  .tsb { color:#5b6270; }
+  #screen { background:#000; image-rendering:pixelated; border:1px solid var(--bd); outline:none;
+            flex:1 1 auto; min-height:80px; width:100%; object-fit:contain; cursor:crosshair; }
+  #screen:focus { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); }
+  input[type=text] { background:#101216; color:var(--fg); border:1px solid var(--bd);
+                     border-radius:4px; padding:3px 8px; font:inherit; }
+  .hint { color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BrowserUefiEmulator</h1>
+  <label class="btn" for="file">Open firmware .fd…</label>
+  <input type="file" id="file" accept=".fd,.rom,.bin">
+  <span id="filename" class="hint">no file selected (you can drop a .fd file onto the page)</span>
+  <button id="btnstart" disabled>▶ Start</button>
+  <button id="btnpause" disabled title="Pause">⏸</button>
+  <button id="btnstep" disabled title="Step (one chunk of instructions)">⏭ Step</button>
+  <button id="btnreset" disabled title="Recreate the engine and reload the FD">⟲ Reset</button>
+  <label><input type="checkbox" id="nvsave" checked> NV in localStorage</label>
+  <label title="Host Tiano/LZMA decompressors instead of executing the decompressor code from the FD (byte-for-byte identical result)"><input type="checkbox" id="fastdecomp" checked> Fast decompression</label>
+  <button id="btncleannv" title="Delete saved variables">Clear NV</button>
+  <span class="stat">POST <b id="post">--</b></span>
+  <span class="stat">phase <b id="phase">—</b></span>
+  <span class="stat">instr <b id="instr">0</b></span>
+  <span class="stat"><b id="rate"></b></span>
+  <span class="stat">RIP <b id="rip">—</b></span>
+  <span id="status">FD not loaded</span>
+</header>
+<main>
+  <div id="goppane">
+    <div id="screenwrap">
+      <canvas id="screen" width="800" height="600" tabindex="0"></canvas>
+      <div id="screeninfo" class="hint">The GOP window shows up once EmuGopDxe from the FD opens it (right after EmuBusDriver).
+        Clicking the screen grabs the keyboard; the mouse sends relative motion plus button clicks.
+        Drag the dividers to resize: vertical divider between the screen column and the tabs,
+        horizontal divider between the screen and the console.</div>
+    </div>
+    <div id="vsplit" title="Drag to resize the screen and the console"></div>
+    <div id="serialwrap">
+      <h2>Console (serial)</h2>
+      <div class="pane" id="serial"></div>
+    </div>
+  </div>
+  <div id="splitter" title="Drag to resize the GOP screen and the tabs"></div>
+  <div id="rightpane">
+    <div class="tabs">
+      <div class="tab active" data-tab="fv">FV / files</div>
+      <div class="tab" data-tab="mods">Modules</div>
+      <div class="tab" data-tab="disk">Disk</div>
+      <div class="tab" data-tab="regs">Registers</div>
+      <div class="tab" data-tab="mem">Memory</div>
+      <div class="tab" data-tab="englog">Engine log</div>
+      <div class="tab" data-tab="notes">Notes</div>
+    </div>
+    <div class="tabpage active" id="tabfv"><div id="fvtree" class="hint">Open a .fd file — the tree of firmware volumes, FFS files and sections appears here.</div></div>
+    <div class="tabpage" id="tabmods">
+      <div class="modbar"><span id="modsinfo" class="hint">Modules appear once the run starts (PEIMs from the first seconds; EFI protocol capture begins when DxeCore is entered).</span></div>
+      <div id="modslist"></div>
+    </div>
+    <div class="tabpage" id="tabregs"><table id="regs"></table><div id="flags" class="hint"></div>
+      <div id="codeloc" class="hint">Location and disassembly around RIP appear here (refreshed like the registers).</div>
+      <div id="codeview"></div>
+    </div>
+    <div class="tabpage" id="tabdisk">
+      <div class="modbar"><span id="diskinfo" class="hint">No disk yet — drag files here (they go into a FAT32 volume) or drop a raw .iso/.img image.</span></div>
+      <div id="diskdrop">Drag files here — ordinary files go into the FAT32 volume, a <code>.iso</code>/<code>.img</code> becomes the whole disk
+        (a <code>.fd</code> is always firmware, never disk content; a <code>.efi</code> is always disk content, never firmware —
+        run it from the EFI shell as <code>fs0:\name.efi</code>).
+        <label class="btn" for="diskfile">choose files…</label>
+        <input type="file" id="diskfile" multiple>
+        <label class="btn" for="diskimg">Load disk image…</label>
+        <input type="file" id="diskimg" accept=".iso,.img,.ima,.bin">
+        <button id="btndisksave">Download image</button>
+        <button id="btndiskclear">Clear disk</button>
+        <label title="Guest writes are refused (EFI_WRITE_PROTECTED); applies after Start/Reset"><input type="checkbox" id="vdro"> read-only</label>
+        <div class="hint" id="diskhintmsg">One virtual disk for both engines: OVMF sees it as an emulated <b>virtio-blk</b> PCI device
+          (00:03.0, legacy 0.9.5) driven by its own VirtioPciDeviceDxe + VirtioBlkDxe, FV_RECOVERY sees it as an <b>EmuBlockIo</b>
+          thunk device, exactly like WinHost's WinBlockIo.c. Nothing here is a file-system API — the firmware builds the whole stack
+          itself (BlockIo → DiskIo → PartitionDxe → FatPkg), so the FAT32 volume appears as <code>fs0:</code> with long file names.
+          A raw image is passed block for block: OVMF can mount UDF (UdfDxe), and neither image has an ISO 9660 driver, so a plain
+          ISO 9660 disc stays a raw disk. The guest can write to the volume (unless read-only) and its changes show up in this list.
+          Media and file system state are built while the firmware loads, so any change here takes effect on <b>Start/Reset</b>.
+          Inserted a <code>.efi</code> while OVMF is already at the shell prompt? Press <b>⟲ Reset</b>, wait for the shell,
+          then run <code>fs0:\name.efi</code> — a running OVMF keeps its boot-time view of the disk.</div></div>
+      <div id="disklist"></div>
+    </div>
+    <div class="tabpage" id="tabmem">
+      <div><input type="text" id="hexaddr" size="14" value="0x102000000" placeholder="address (hex)">
+      <input type="text" id="hexlen" size="6" value="256" placeholder="length">
+      <button id="btnhex">Dump</button></div>
+      <pre id="hex"></pre>
+    </div>
+    <div class="tabpage" id="tabenglog"><div class="pane" id="englog"></div></div>
+    <div class="tabpage" id="tabnotes"><div class="pane" id="notes"></div></div>
+  </div><!-- /#rightpane -->
+</main>
+
+<script src="js/constants-data.js"></script>
+<script src="js/guids.js"></script>
+<script src="js/guids-data.js"></script>
+<script src="js/lzma.js"></script>
+<script src="js/tiano.js"></script>
+<script src="js/fv.js"></script>
+<script src="js/memory.js"></script>
+<script src="js/jit.js"></script>
+<script src="js/pe.js"></script>
+<script src="js/x86.js"></script>
+<script src="js/disasm.js"></script>
+<script src="js/gop.js"></script>
+<script src="js/vga.js"></script>
+<script src="js/virtio.js"></script>
+<script src="js/hostfs.js"></script>
+<script src="js/fat.js"></script>
+<script src="js/vdisk.js"></script>
+<script src="js/pei.js"></script>
+<script src="js/modules.js"></script>
+<script src="js/nv.js"></script>
+<script src="js/ovmf.js"></script>
+<script src="js/term.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
